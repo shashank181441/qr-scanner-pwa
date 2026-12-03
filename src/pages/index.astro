@@ -31,10 +31,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <section class="dashboard" aria-label="QR scanner dashboard">
         <div class="scanner-column">
-          <div class="panel scanner-panel">
+          <div class="panel scanner-panel" id="scanner-panel">
             <div class="panel-heading">
               <div><span class="panel-kicker">SCANNER</span><h2>Scan a QR code</h2></div>
-              <span class="live-pill"><span class="status-dot"></span> Ready</span>
+              <span class="live-pill"><span class="status-dot"></span><span id="camera-state">Ready</span></span>
             </div>
             <div class="scan-stage" id="scan-stage">
               <video id="camera-video" playsinline muted aria-label="Camera preview"></video>
@@ -47,13 +47,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             </div>
             <div class="camera-controls">
               <button class="button button-primary" id="start-camera"><span>◎</span> Start camera</button>
-              <button class="button button-secondary" id="stop-camera" disabled>Stop</button>
+              <button class="button button-secondary" id="stop-camera" disabled>Stop scanning</button>
               <button class="button button-ghost" id="switch-camera" disabled>↔ Flip</button>
+              <button class="button button-ghost" id="torch-button" disabled>Flashlight unavailable</button>
             </div>
             <div class="inline-status" id="scanner-status" role="status" aria-live="polite">Camera is off. You can also upload an image below.</div>
             <div class="camera-options">
-              <label class="toggle-label"><input type="checkbox" id="batch-mode" /> <span class="toggle-ui"></span> Batch mode</label>
-              <button class="text-button" id="torch-button" disabled>Flashlight unavailable</button>
+              <label class="toggle-label"><input type="checkbox" id="batch-mode" /> <span class="toggle-ui"></span> Keep scanning for more codes</label>
+              <span class="batch-count" id="batch-count" hidden>0 codes found</span>
             </div>
           </div>
 
@@ -76,7 +77,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         </div>
 
         <aside class="side-column">
-          <section class="panel result-panel">
+          <section class="panel result-panel" id="result-panel">
             <div class="panel-heading">
               <div><span class="panel-kicker">LATEST RESULT</span><h2>Decoded content</h2></div>
               <span class="result-icon">⌁</span>
@@ -87,11 +88,28 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               <span>Your decoded QR content will appear here.</span>
             </div>
             <div id="result-content" hidden>
+              <div class="result-success" role="status" aria-live="polite">
+                <span class="result-success-icon" aria-hidden="true">✓</span>
+                <div><strong id="result-heading">QR code scanned</strong><p id="result-guidance"></p></div>
+              </div>
               <div class="result-type" id="result-type">URL</div>
               <div class="result-value" id="result-value"></div>
               <div class="result-actions" id="result-actions"></div>
+              <form class="favorite-form" id="favorite-form" hidden>
+                <label>Title <span>optional</span><input id="favorite-title" maxlength="80" placeholder="e.g. Home Wi-Fi" /></label>
+                <label>Notes <span>optional</span><textarea id="favorite-notes" maxlength="500" rows="3" placeholder="Add a reminder for later"></textarea></label>
+                <p>Leave either field blank if you like.</p>
+                <div><button class="button button-primary button-small" type="submit">Save favorite</button><button class="button button-secondary button-small" id="favorite-cancel" type="button">Cancel</button></div>
+              </form>
               <div class="result-meta" id="result-meta"></div>
             </div>
+          </section>
+
+          <section class="panel favorites-panel">
+            <div class="panel-heading">
+              <div><span class="panel-kicker">SAVED ON THIS DEVICE</span><h2>Favorites <span class="count-badge" id="favorites-count">0</span></h2></div>
+            </div>
+            <div id="favorites-list" class="favorites-list"><div class="history-empty">Save a scan to keep it here.</div></div>
           </section>
 
           <section class="panel history-panel">

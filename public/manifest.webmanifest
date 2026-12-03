@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "QR Scanner",
+  "short_name": "QR Scanner",
+  "description": "A fast, private QR code scanner that works offline.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f7fb",
+  "theme_color": "#6757e8",
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/qr-scanner-svg-logos/qr-scanner-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

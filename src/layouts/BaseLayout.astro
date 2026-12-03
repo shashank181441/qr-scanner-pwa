@@ -1,0 +1,100 @@
+---
+import '../styles/global.css';
+const {
+  title = 'QR Scanner — Scan QR Codes Privately',
+  description = 'Scan QR codes instantly with your camera, image uploads or clipboard. Private, fast and ready to work offline.',
+  canonical = Astro.url.pathname,
+  pageType = 'WebPage'
+} = Astro.props;
+const canonicalUrl = new URL(canonical, Astro.site);
+---
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#6757e8" />
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/qr-scanner-svg-logos/qr-scanner-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/qr-scanner-svg-logos/qr-scanner-icon.svg" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="QR Scanner" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="QR Scanner" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary" />
+    <title>{title}</title>
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('qr-theme');
+          document.documentElement.dataset.theme = saved || 'system';
+        } catch {}
+      })();
+    </script>
+    <script type="application/ld+json" set:html={JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': pageType,
+      name: title,
+      description,
+      url: canonicalUrl.href,
+      isAccessibleForFree: true
+    })} />
+  </head>
+  <body>
+    <slot />
+    <script>
+      declare global {
+        interface BeforeInstallPromptEvent extends Event {
+          prompt(): Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+          readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+        }
+
+        interface WindowEventMap {
+          beforeinstallprompt: BeforeInstallPromptEvent;
+        }
+
+        interface Navigator {
+          readonly standalone?: boolean;
+        }
+      }
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch((error) => console.warn('Service worker registration failed:', error));
+        });
+      }
+      const themeButton = document.querySelector('[data-theme-toggle]');
+      themeButton?.addEventListener('click', () => {
+        const current = document.documentElement.dataset.theme || 'system';
+        const next = current === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('qr-theme', next); } catch {}
+        themeButton.setAttribute('aria-label', `Switch to ${next === 'dark' ? 'light' : 'dark'} theme`);
+      });
+      const installButton = document.querySelector('[data-install]');
+      let installPrompt: BeforeInstallPromptEvent | undefined;
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        installPrompt = event;
+        installButton?.removeAttribute('hidden');
+      });
+      installButton?.addEventListener('click', async () => {
+        if (!installPrompt) return;
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = undefined;
+        installButton.setAttribute('hidden', '');
+      });
+      const iosHint = document.querySelector('[data-ios-install]');
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      if (iosHint && isIOS && !isStandalone) iosHint.removeAttribute('hidden');
+    </script>
+  </body>
+</html>

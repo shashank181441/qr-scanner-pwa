@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout title="About QR Scanner" description="Learn about QR Scanner, a privacy-first QR code scanning tool that processes codes locally in your browser.">
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="QR Scanner home"><img class="brand-logo" src="/qr-scanner-svg-logos/qr-scanner-full.svg" alt="" /></a>
+      <nav class="top-actions"><a href="/">Scanner</a><a href="/faq/">Help</a><button class="icon-button" data-theme-toggle aria-label="Toggle color theme">◐</button></nav>
+    </header>
+    <main class="content-page">
+<span class="panel-kicker">ABOUT THE PROJECT</span><h1>Simple scanning.<br/>Privacy at its core.</h1><p class="lead">QR Scanner is a browser-based tool designed to make reading QR codes straightforward, fast and private.</p><h2>Built for everyday scanning</h2><p>Use a camera, upload an image, select a photo or paste an image to decode a QR code. The scanner can interpret common QR payloads such as web addresses, plain text, Wi-Fi details, contact cards, locations and calendar events.</p><h2>Privacy-first by design</h2><p>QR decoding happens on your device. Images are not uploaded to a QR decoding server, and scan history is stored locally in your browser. There is no account requirement.</p><h2>Works as a web app</h2><p>QR Scanner is designed as a Progressive Web App. After the app has been loaded and cached, supported browsers can use its main features while offline. Capabilities vary by browser and device.</p><h2>Need to create a QR code?</h2><p>Scanning and generating are different jobs. To make a QR code of your own, visit <a href="https://qrcodestation.com">QR Code Station</a>.</p>      <nav class="content-nav"><a href="/">← Back to scanner</a><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/faq/">FAQ</a><a href="/privacy/">Privacy</a><a href="https://qrcodestation.com" rel="noopener noreferrer">QR Code Station</a></nav>
+    </main>
+    <footer class="site-footer"><span>QR Scanner · Private QR scanning, wherever you are.</span><nav><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/contact/">Contact</a></nav></footer>
+  </div>
+</BaseLayout>

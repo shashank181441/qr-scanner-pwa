@@ -1,4 +1,4 @@
-const VERSION = 'qr-scanner-v2';
+const VERSION = 'qr-scanner-v3';
 const APP_SHELL = [
   '/',
   '/about/',

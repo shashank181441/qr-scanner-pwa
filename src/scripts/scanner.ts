@@ -3,11 +3,13 @@ import { NotFoundException } from '@zxing/library';
 
 type ScanRecord = { id: string; text: string; type: string; format: string; createdAt: number };
 type FavoriteRecord = ScanRecord & { title: string; notes: string; savedAt: number };
+type ScanBackup = { format: 'qr-scanner-backup'; version: 1; exportedAt: string; history: ScanRecord[]; favorites: FavoriteRecord[] };
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $('camera-video') as HTMLVideoElement;
 const statusEl = $('scanner-status');
 const toastRegion = $('toast-region');
 const reader = new BrowserMultiFormatReader();
+const supportedImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 let controls: { stop: () => void } | undefined;
 let facingMode: 'environment' | 'user' = 'environment';
 let currentResult: ScanRecord | undefined;
@@ -23,6 +25,22 @@ function toast(message: string) {
   window.setTimeout(() => toastRegion.classList.remove('visible'), 2800);
 }
 function setStatus(message: string) { statusEl.textContent = message; }
+function supportsImageFile(file: File): boolean {
+  if (supportedImageTypes.has(file.type.toLowerCase())) return true;
+  return !file.type && /\.(png|jpe?g|webp)$/i.test(file.name);
+}
+function setScanStageInteractive(enabled: boolean) {
+  const stage = $('scan-stage');
+  if (enabled) {
+    stage.setAttribute('role', 'button');
+    stage.setAttribute('tabindex', '0');
+    stage.setAttribute('aria-label', 'Start camera scanning');
+  } else {
+    stage.removeAttribute('role');
+    stage.removeAttribute('tabindex');
+    stage.removeAttribute('aria-label');
+  }
+}
 function classify(text: string): { type: string; action?: { label: string; href: string } } {
   const value = text.trim();
   if (/^https?:\/\//i.test(value)) return { type: 'URL', action: { label: 'Open link', href: value } };
@@ -34,13 +52,15 @@ function classify(text: string): { type: string; action?: { label: string; href:
   if (/^tel:/i.test(value) || /^\+?[0-9][0-9 ()-]{5,}$/.test(value)) return { type: 'Phone' };
   if (/^sms:/i.test(value)) return { type: 'SMS' };
   if (/^(upi:|bitcoin:|ethereum:|payto:)/i.test(value) || /(?:^|[?&])(?:pa|pn|am|cu)=/i.test(value)) return { type: 'Payment' };
+  if (/^[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?$/.test(value)) return { type: 'Location' };
   if (value) return { type: 'Text' };
   return { type: 'Other' };
 }
 function getDB(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('qr-scanner-local', 2);
+    let blocked = false;
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('scans')) {
@@ -53,10 +73,34 @@ function getDB(): Promise<IDBDatabase> {
         store.createIndex('savedAt', 'savedAt');
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('Storage upgrade is blocked. Close other QR Scanner tabs, then reload this page.'));
+    };
+    request.onsuccess = () => {
+      if (blocked) {
+        request.result.close();
+        return;
+      }
+      request.result.onversionchange = () => {
+        request.result.close();
+        dbPromise = undefined;
+      };
+      resolve(request.result);
+    };
+    request.onerror = () => reject(request.error || new Error('Could not open local storage.'));
+  }).catch((error: unknown) => {
+    dbPromise = undefined;
+    throw error;
   });
   return dbPromise;
+}
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error('Local storage transaction was aborted.'));
+    transaction.onerror = () => reject(transaction.error || new Error('Could not write to local storage.'));
+  });
 }
 async function allRecords(): Promise<ScanRecord[]> {
   const db = await getDB();
@@ -70,11 +114,10 @@ async function saveRecord(text: string, format = 'QR_CODE'): Promise<ScanRecord>
   const parsed = classify(text);
   const record: ScanRecord = { id: crypto.randomUUID(), text, type: parsed.type, format, createdAt: Date.now() };
   const db = await getDB();
-  await new Promise<void>((resolve, reject) => {
-    const request = db.transaction('scans', 'readwrite').objectStore('scans').add(record);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
+  const transaction = db.transaction('scans', 'readwrite');
+  const committed = transactionDone(transaction);
+  transaction.objectStore('scans').add(record);
+  await committed;
   return record;
 }
 async function allFavorites(): Promise<FavoriteRecord[]> {
@@ -85,34 +128,89 @@ async function allFavorites(): Promise<FavoriteRecord[]> {
     request.onerror = () => reject(request.error);
   });
 }
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function parseScanRecord(value: unknown): ScanRecord {
+  if (!isObject(value)
+    || typeof value.id !== 'string' || !value.id
+    || typeof value.text !== 'string' || !value.text
+    || typeof value.type !== 'string' || !value.type
+    || typeof value.format !== 'string' || !value.format
+    || typeof value.createdAt !== 'number' || !Number.isFinite(value.createdAt)) {
+    throw new Error('Backup contains an invalid history record.');
+  }
+  return {
+    id: value.id,
+    text: value.text,
+    type: value.type,
+    format: value.format,
+    createdAt: value.createdAt
+  };
+}
+function parseFavoriteRecord(value: unknown): FavoriteRecord {
+  if (!isObject(value)) throw new Error('Backup contains an invalid favorite.');
+  const record = parseScanRecord(value);
+  if ((value.title !== undefined && typeof value.title !== 'string')
+    || (value.notes !== undefined && typeof value.notes !== 'string')
+    || (value.savedAt !== undefined && (typeof value.savedAt !== 'number' || !Number.isFinite(value.savedAt)))) {
+    throw new Error('Backup contains an invalid favorite.');
+  }
+  return {
+    ...record,
+    title: typeof value.title === 'string' ? value.title : '',
+    notes: typeof value.notes === 'string' ? value.notes : '',
+    savedAt: typeof value.savedAt === 'number' ? value.savedAt : record.createdAt
+  };
+}
+function parseBackup(value: unknown): { history: ScanRecord[]; favorites: FavoriteRecord[] } {
+  if (Array.isArray(value)) {
+    return { history: value.map(parseScanRecord), favorites: [] };
+  }
+  if (!isObject(value) || value.format !== 'qr-scanner-backup' || value.version !== 1
+    || !Array.isArray(value.history) || !Array.isArray(value.favorites)) {
+    throw new Error('This file is not a supported QR Scanner backup.');
+  }
+  return {
+    history: value.history.map(parseScanRecord),
+    favorites: value.favorites.map(parseFavoriteRecord)
+  };
+}
+async function importRecords(history: ScanRecord[], favorites: FavoriteRecord[]): Promise<void> {
+  const db = await getDB();
+  const transaction = db.transaction(['scans', 'favorites'], 'readwrite');
+  const committed = transactionDone(transaction);
+  const scans = transaction.objectStore('scans');
+  const savedFavorites = transaction.objectStore('favorites');
+  history.forEach((record) => scans.put(record));
+  favorites.forEach((favorite) => savedFavorites.put(favorite));
+  await committed;
+}
 async function saveFavorite(record: ScanRecord, title: string, notes: string): Promise<FavoriteRecord> {
   const favorite: FavoriteRecord = { ...record, title: title.trim(), notes: notes.trim(), savedAt: Date.now() };
   const db = await getDB();
-  await new Promise<void>((resolve, reject) => {
-    const request = db.transaction('favorites', 'readwrite').objectStore('favorites').put(favorite);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
+  const transaction = db.transaction('favorites', 'readwrite');
+  const committed = transactionDone(transaction);
+  transaction.objectStore('favorites').put(favorite);
+  await committed;
   return favorite;
 }
 async function deleteFavorite(id: string): Promise<void> {
   const db = await getDB();
-  await new Promise<void>((resolve, reject) => {
-    const request = db.transaction('favorites', 'readwrite').objectStore('favorites').delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
+  const transaction = db.transaction('favorites', 'readwrite');
+  const committed = transactionDone(transaction);
+  transaction.objectStore('favorites').delete(id);
+  await committed;
 }
 async function deleteRecord(id: string) {
   const db = await getDB();
-  await new Promise<void>((resolve, reject) => {
-    const request = db.transaction('scans', 'readwrite').objectStore('scans').delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
+  const transaction = db.transaction('scans', 'readwrite');
+  const committed = transactionDone(transaction);
+  transaction.objectStore('scans').delete(id);
+  await committed;
   await renderHistory();
 }
-function getWifiName(text: string): string | undefined {
+function parseWifiPayload(text: string): { ssid?: string; password?: string; security?: string; hidden?: boolean } | undefined {
   if (!/^WIFI:/i.test(text)) return undefined;
   const fields: string[] = [];
   let field = '';
@@ -131,22 +229,64 @@ function getWifiName(text: string): string | undefined {
     }
   }
   fields.push(field);
-  const ssid = fields.find((value) => value.startsWith('S:'))?.slice(2);
-  return ssid?.replace(/\\([\\;,:])/g, '$1');
+  const getField = (key: string) => fields.find((value) => value.startsWith(`${key}:`))?.slice(key.length + 1);
+  return {
+    ssid: getField('S'),
+    password: getField('P'),
+    security: getField('T')?.toLowerCase(),
+    hidden: getField('H')?.toLowerCase() === 'true'
+  };
+}
+function getMapUrl(text: string): string | undefined {
+  const value = text.trim();
+  let query: string | undefined;
+  if (/^geo:/i.test(value)) {
+    const [location, queryString = ''] = value.slice(4).split('?', 2);
+    query = new URLSearchParams(queryString).get('q') || location.split(';', 1)[0];
+  } else if (/^[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?$/.test(value)) {
+    query = value;
+  }
+  if (!query) return undefined;
+  const url = new URL('https://www.google.com/maps/search/');
+  url.searchParams.set('api', '1');
+  url.searchParams.set('query', query);
+  return url.href;
+}
+async function saveContactFile(text: string): Promise<void> {
+  const vcard = text.replace(/\r?\n/g, '\r\n');
+  const file = new File([vcard], 'qr-contact.vcf', { type: 'text/vcard;charset=utf-8' });
+  if (navigator.share && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ title: 'Save contact', files: [file] });
+      toast('Choose Contacts in the share sheet to save this contact.');
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      console.error(error);
+      toast('Could not open the share sheet. Downloading the contact card instead.');
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Contact card downloaded. Open it and choose Add to Contacts.');
 }
 function getResultGuidance(record: ScanRecord): string {
   if (record.type === 'Wi-Fi') {
-    const network = getWifiName(record.text);
-    return network
-      ? `Network "${network}" detected. Open Wi-Fi settings, choose this network, and enter the password shown in the decoded content below.`
-      : 'Open Wi-Fi settings, choose the network, and enter the password shown in the decoded content below.';
+    const wifi = parseWifiPayload(record.text);
+    const network = wifi?.ssid ? `"${wifi.ssid}"` : 'This Wi-Fi network';
+    const passwordStep = wifi?.security === 'nopass' ? 'No password is required.' : 'Use the password in the decoded content below.';
+    return `To connect, open Wi-Fi settings, select ${network}, then connect. ${passwordStep} Browsers cannot join Wi-Fi networks automatically.`;
   }
-  if (record.type === 'Contact') return 'This code contains contact details. Download the contact card below, then open it to save the contact.';
+  if (record.type === 'Contact') return 'This code contains contact details. Use Save contact to share the card with your Contacts app, or download it and open it to add the contact.';
   if (record.type === 'URL') return 'Check the address before opening it. Links are never opened automatically.';
   if (record.type === 'Email') return 'Review the address before composing an email.';
   if (record.type === 'Phone') return 'Review the number before calling.';
   if (record.type === 'SMS') return 'Review the message and recipient before opening your messaging app.';
-  if (record.type === 'Location') return 'Review the location before opening it in a map app.';
+  if (record.type === 'Location') return 'Review the location, then open it in your maps app.';
   if (record.type === 'Calendar event') return 'Review the event details before adding it to your calendar.';
   if (record.type === 'Payment') return 'Verify the recipient and amount independently before using a payment app.';
   return 'Review the decoded content before sharing or opening it.';
@@ -188,14 +328,33 @@ function showResult(record: ScanRecord) {
     addButton('Call', () => { window.location.href = number; });
   }
   if (record.type === 'SMS' && /^sms:/i.test(record.text)) addButton('Open messages', () => { window.location.href = record.text; });
-  if (record.type === 'Contact') addButton('Download contact (.vcf)', () => {
-    const url = URL.createObjectURL(new Blob([record.text], { type: 'text/vcard;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'qr-contact.vcf';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, true);
+  if (record.type === 'Wi-Fi') {
+    const wifi = parseWifiPayload(record.text);
+    const isAndroid = /android/i.test(navigator.userAgent);
+    addButton(isAndroid ? 'Open Wi-Fi settings' : 'Copy Wi-Fi details', () => {
+      if (isAndroid) {
+        window.location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end';
+        return;
+      }
+      const details = [wifi?.ssid && `Network: ${wifi.ssid}`, wifi?.password && `Password: ${wifi.password}`].filter(Boolean).join('\n');
+      const copied = navigator.clipboard?.writeText(details || record.text);
+      if (copied) copied.then(() => toast('Wi-Fi details copied. Open your device’s Wi-Fi settings to connect.')).catch(() => toast('Could not copy Wi-Fi details. Open your device’s Wi-Fi settings and use the decoded content.'));
+      else toast('Open your device’s Wi-Fi settings and use the decoded content to connect.');
+    }, true);
+    if (wifi?.password) {
+      const password = wifi.password;
+      addButton('Copy password', () => {
+        const copied = navigator.clipboard?.writeText(password);
+        if (copied) copied.then(() => toast('Wi-Fi password copied.')).catch(() => toast('Could not copy the Wi-Fi password.'));
+        else toast('Clipboard access is unavailable in this browser.');
+      });
+    }
+  }
+  if (record.type === 'Location') {
+    const mapUrl = getMapUrl(record.text);
+    if (mapUrl) addButton('Open in Maps ↗', () => window.open(mapUrl, '_blank', 'noopener,noreferrer'), true);
+  }
+  if (record.type === 'Contact') addButton('Save contact', () => { void saveContactFile(record.text); }, true);
   const favoriteForm = $('favorite-form') as HTMLFormElement;
   favoriteForm.hidden = true;
   ($('favorite-title') as HTMLInputElement).value = favoritesById.get(record.id)?.title || '';
@@ -215,13 +374,15 @@ async function handleDecoded(text: string, format = 'QR_CODE', persist = true): 
   if (!text) return undefined;
   const now = Date.now();
   let record: ScanRecord;
+  let savedToHistory = !persist;
   try {
     record = persist
       ? await saveRecord(text, format)
       : { id: crypto.randomUUID(), text, type: classify(text).type, format, createdAt: now };
+    savedToHistory = true;
   } catch (error) {
     console.error(error);
-    toast('Could not save scan history. Check browser storage settings.');
+    savedToHistory = false;
     record = { id: crypto.randomUUID(), text, type: classify(text).type, format, createdAt: now };
   }
   showResult(record);
@@ -237,8 +398,13 @@ async function handleDecoded(text: string, format = 'QR_CODE', persist = true): 
     console.error(error);
     toast('Could not load favorites. Check browser storage settings.');
   }
-  setStatus('QR code detected. Review the decoded content before opening anything.');
-  toast('QR code scanned.');
+  if (savedToHistory) {
+    setStatus('QR code detected and saved to this browser. Review the decoded content before opening anything.');
+    toast('QR code scanned and saved.');
+  } else {
+    setStatus('QR code decoded, but it could not be saved. Check browser storage settings before leaving this page.');
+    toast('QR decoded, but history was not saved.');
+  }
   return record;
 }
 async function renderHistory() {
@@ -351,9 +517,19 @@ async function renderFavorites() {
   });
 }
 async function decodeImage(file: File) {
-  if (!file.type.startsWith('image/')) { toast('Choose an image file.'); return; }
+  if (!supportsImageFile(file)) {
+    toast('Unsupported image format. Choose a PNG, JPG or WebP image.');
+    return;
+  }
   setStatus('Reading image locally…');
-  const bitmap = await createImageBitmap(file);
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch (error) {
+    console.warn('Could not open the selected image.', error);
+    toast('Could not open this image. Try a readable PNG, JPG or WebP file.');
+    return;
+  }
   try {
     const Detector = (window as any).BarcodeDetector;
     if (Detector) {
@@ -385,11 +561,34 @@ async function startCamera() {
   if (cameraStartInProgress || controls) return;
   cameraStartInProgress = true;
   const session = ++cameraSession;
+  const batchEnabled = ($('batch-mode') as HTMLInputElement).checked;
   const seenInSession = new Set<string>();
-  let processingFrame = false;
+  const pendingResults: Array<{ text: string; format: string }> = [];
+  let processingBatch = false;
+  let processingSingle = false;
+  const processBatchQueue = async () => {
+    if (processingBatch || session !== cameraSession) return;
+    processingBatch = true;
+    try {
+      while (pendingResults.length && session === cameraSession) {
+        const next = pendingResults.shift()!;
+        const record = await handleDecoded(next.text, next.format);
+        if (!record || session !== cameraSession) return;
+        setStatus(`Batch scanning: ${batchSeen.size} unique codes found. Last result: ${record.type}. ${getResultGuidance(record)}`);
+      }
+    } catch (error) {
+      console.error(error);
+      toast('Could not process a detected QR code. You can continue scanning.');
+    } finally {
+      processingBatch = false;
+      if (pendingResults.length && session === cameraSession) void processBatchQueue();
+    }
+  };
   batchSeen.clear();
   $('batch-count').textContent = '0 codes found';
-  $('batch-count').hidden = !($('batch-mode') as HTMLInputElement).checked;
+  $('batch-count').hidden = !batchEnabled;
+  $('batch-mode').setAttribute('disabled', '');
+  setScanStageInteractive(false);
   try {
     setStatus('Requesting camera permission…');
     $('start-camera').setAttribute('disabled', '');
@@ -397,25 +596,26 @@ async function startCamera() {
       { audio: false, video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } } },
       video,
       async (result, error) => {
-        if (result && session === cameraSession && !processingFrame) {
+        if (result && session === cameraSession) {
           const text = result.getText();
-          const batchEnabled = ($('batch-mode') as HTMLInputElement).checked;
-          if (batchEnabled && seenInSession.has(text)) return;
-          processingFrame = true;
-          if (batchEnabled) seenInSession.add(text);
-          try {
-            const record = await handleDecoded(text, String(result.getBarcodeFormat()));
-            if (!record || session !== cameraSession) return;
-            if (batchEnabled) {
+          if (batchEnabled) {
+            if (!seenInSession.has(text)) {
+              seenInSession.add(text);
               batchSeen.add(text);
+              pendingResults.push({ text, format: String(result.getBarcodeFormat()) });
               $('batch-count').textContent = `${batchSeen.size} unique code${batchSeen.size === 1 ? '' : 's'} found`;
-              setStatus(`Batch scan ${batchSeen.size}: ${record.type}. ${getResultGuidance(record)}`);
-            } else {
+              void processBatchQueue();
+            }
+          } else if (!processingSingle) {
+            processingSingle = true;
+            try {
+              const record = await handleDecoded(text, String(result.getBarcodeFormat()));
+              if (!record || session !== cameraSession) return;
               stopCamera('Scan complete. Review the decoded content below.');
               window.setTimeout(() => $('result-panel').scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+            } finally {
+              processingSingle = false;
             }
-          } finally {
-            processingFrame = false;
           }
         }
         if (error && !(error instanceof NotFoundException)) console.debug('Scanner frame:', error);
@@ -433,7 +633,7 @@ async function startCamera() {
     $('torch-button').removeAttribute('disabled');
     $('start-camera').setAttribute('hidden', '');
     document.body.classList.add('mobile-scanner-active');
-    $('camera-state').textContent = ($('batch-mode') as HTMLInputElement).checked ? 'Batch scanning' : 'Scanning';
+    $('camera-state').textContent = batchEnabled ? 'Batch scanning' : 'Scanning';
     setStatus('Camera is active. Point it at a QR code.');
     const track = video.srcObject instanceof MediaStream ? video.srcObject.getVideoTracks()[0] : undefined;
     const capabilities = track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean };
@@ -447,7 +647,11 @@ async function startCamera() {
     toast('Unable to start camera. You can still upload an image.');
   } finally {
     cameraStartInProgress = false;
-    if (!controls) $('start-camera').removeAttribute('disabled');
+    if (!controls) {
+      $('start-camera').removeAttribute('disabled');
+      $('batch-mode').removeAttribute('disabled');
+      setScanStageInteractive(true);
+    }
   }
 }
 function stopCamera(message = 'Camera is off. You can also upload an image below.') {
@@ -467,9 +671,20 @@ function stopCamera(message = 'Camera is off. You can also upload an image below
   $('start-camera').removeAttribute('hidden');
   $('camera-state').textContent = 'Ready';
   $('batch-count').hidden = true;
+  $('batch-mode').removeAttribute('disabled');
+  setScanStageInteractive(true);
   setStatus(message);
 }
 $('start-camera').addEventListener('click', startCamera);
+$('scan-stage').addEventListener('click', () => {
+  if (!controls && !cameraStartInProgress) void startCamera();
+});
+$('scan-stage').addEventListener('keydown', (event) => {
+  if ((event.key === 'Enter' || event.key === ' ') && !controls && !cameraStartInProgress) {
+    event.preventDefault();
+    void startCamera();
+  }
+});
 $('stop-camera').addEventListener('click', () => {
   stopCamera(currentResult ? 'Camera stopped. Review the latest decoded content below.' : undefined);
   if (currentResult) window.setTimeout(() => $('result-panel').scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
@@ -559,25 +774,61 @@ $('history-search').addEventListener('input', renderHistory);
 $('history-filter').addEventListener('change', renderHistory);
 $('clear-history').addEventListener('click', async () => {
   if (!confirm('Clear all locally saved scan history? This cannot be undone.')) return;
-  const db = await getDB();
-  await new Promise<void>((resolve, reject) => {
-    const request = db.transaction('scans', 'readwrite').objectStore('scans').clear();
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-  $('empty-result').removeAttribute('hidden');
-  $('result-content').setAttribute('hidden', '');
-  currentResult = undefined;
-  await renderHistory();
-  toast('Scan history cleared from this device.');
+  try {
+    const db = await getDB();
+    const transaction = db.transaction('scans', 'readwrite');
+    const committed = transactionDone(transaction);
+    transaction.objectStore('scans').clear();
+    await committed;
+    $('empty-result').removeAttribute('hidden');
+    $('result-content').setAttribute('hidden', '');
+    currentResult = undefined;
+    await renderHistory();
+    toast('Scan history cleared from this device.');
+  } catch (error) {
+    console.error(error);
+    toast(error instanceof Error ? error.message : 'Could not clear scan history.');
+  }
 });
 $('export-history').addEventListener('click', async () => {
-  const records = await allRecords();
-  const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url; link.download = 'qr-scan-history.json'; link.click();
-  URL.revokeObjectURL(url);
+  try {
+    const backup: ScanBackup = {
+      format: 'qr-scanner-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      history: await allRecords(),
+      favorites: await allFavorites()
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qr-scanner-backup.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('History and favorites exported.');
+  } catch (error) {
+    console.error(error);
+    toast('Could not export your data. Check browser storage settings.');
+  }
+});
+$('import-backup').addEventListener('click', () => ($('backup-file') as HTMLInputElement).click());
+$('backup-file').addEventListener('change', async (event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const imported = parseBackup(JSON.parse(await file.text()) as unknown);
+    await importRecords(imported.history, imported.favorites);
+    await Promise.all([renderHistory(), renderFavorites()]);
+    if (currentResult) showResult(currentResult);
+    toast(`Merged ${imported.history.length} history items and ${imported.favorites.length} favorites. Matching IDs were updated.`);
+  } catch (error) {
+    console.error(error);
+    toast(error instanceof Error ? error.message : 'Could not import this backup.');
+  } finally {
+    input.value = '';
+  }
 });
 window.addEventListener('beforeunload', () => stopCamera());
 renderHistory().catch((error) => { console.error(error); toast('Local history is unavailable in this browser.'); });

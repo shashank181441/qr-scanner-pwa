@@ -36,12 +36,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               <div><span class="panel-kicker">SCANNER</span><h2>Scan a QR code</h2></div>
               <span class="live-pill"><span class="status-dot"></span><span id="camera-state">Ready</span></span>
             </div>
-            <div class="scan-stage" id="scan-stage">
+            <div class="scan-stage" id="scan-stage" role="button" tabindex="0" aria-label="Start camera scanning">
               <video id="camera-video" playsinline muted aria-label="Camera preview"></video>
               <div class="scan-placeholder" id="scan-placeholder">
                 <div class="scan-frame"><span></span><span></span><span></span><span></span><div class="scan-glyph">▦</div></div>
                 <strong>Your camera preview appears here</strong>
-                <span>Start your camera to scan a code</span>
+                <span>Tap or click here to start scanning</span>
               </div>
               <div class="scan-overlay" aria-hidden="true"><span></span></div>
             </div>
@@ -66,7 +66,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               <span class="upload-icon">↑</span>
               <strong>Drop an image here or <span>browse files</span></strong>
               <small>PNG, JPG, WebP · Processed on this device</small>
-              <input id="image-input" type="file" accept="image/*" multiple />
+              <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple />
             </label>
             <div class="upload-actions">
               <button class="button button-secondary" id="paste-image">▣ Paste image</button>
@@ -124,7 +124,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               </select>
             </div>
             <div id="history-list" class="history-list"><div class="history-empty">Your recent scans will show up here.</div></div>
-            <button class="button button-secondary button-full" id="export-history">Export history</button>
+            <div class="history-backup-actions">
+              <button class="button button-secondary" id="export-history">Export history &amp; favorites</button>
+              <button class="button button-ghost" id="import-backup">Import backup</button>
+              <input id="backup-file" type="file" accept="application/json,.json" hidden />
+            </div>
+            <p class="multi-note">Transfer your scans and favorites between browsers with a JSON backup.</p>
           </section>
         </aside>
       </section>

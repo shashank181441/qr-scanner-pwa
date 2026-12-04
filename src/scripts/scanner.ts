@@ -252,10 +252,29 @@ function getMapUrl(text: string): string | undefined {
   url.searchParams.set('query', query);
   return url.href;
 }
+function getMobilePlatform(): 'android' | 'ios' | undefined {
+  const userAgent = navigator.userAgent.toLowerCase();
+  if (userAgent.includes('android')) return 'android';
+  if (/iphone|ipad|ipod/.test(userAgent) || (/macintosh/.test(userAgent) && navigator.maxTouchPoints > 1)) return 'ios';
+  return undefined;
+}
+function openWifiSettings(): void {
+  const platform = getMobilePlatform();
+  if (platform === 'android') {
+    window.location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;package=com.android.settings;end';
+    return;
+  }
+  if (platform === 'ios') {
+    window.location.href = 'App-Prefs:root=WIFI';
+    return;
+  }
+  toast('Open your device’s Wi-Fi settings and choose the network shown in the decoded content.');
+}
 async function saveContactFile(text: string): Promise<void> {
   const vcard = text.replace(/\r?\n/g, '\r\n');
-  const file = new File([vcard], 'qr-contact.vcf', { type: 'text/vcard;charset=utf-8' });
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
+  const file = new File([vcard], 'qr-contact.vcf', { type: 'text/vcard' });
+  let sharingUnavailable = false;
+  if (navigator.share) {
     try {
       await navigator.share({ title: 'Save contact', files: [file] });
       toast('Choose Contacts in the share sheet to save this contact.');
@@ -263,7 +282,7 @@ async function saveContactFile(text: string): Promise<void> {
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       console.error(error);
-      toast('Could not open the share sheet. Downloading the contact card instead.');
+      sharingUnavailable = true;
     }
   }
   const url = URL.createObjectURL(file);
@@ -272,7 +291,9 @@ async function saveContactFile(text: string): Promise<void> {
   link.download = file.name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast('Contact card downloaded. Open it and choose Add to Contacts.');
+  toast(sharingUnavailable
+    ? 'This browser cannot share contacts directly. Open the downloaded card and choose Add to Contacts.'
+    : 'Open the downloaded card and choose Add to Contacts.');
 }
 function getResultGuidance(record: ScanRecord): string {
   if (record.type === 'Wi-Fi') {
@@ -330,10 +351,10 @@ function showResult(record: ScanRecord) {
   if (record.type === 'SMS' && /^sms:/i.test(record.text)) addButton('Open messages', () => { window.location.href = record.text; });
   if (record.type === 'Wi-Fi') {
     const wifi = parseWifiPayload(record.text);
-    const isAndroid = /android/i.test(navigator.userAgent);
-    addButton(isAndroid ? 'Open Wi-Fi settings' : 'Copy Wi-Fi details', () => {
-      if (isAndroid) {
-        window.location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end';
+    const mobilePlatform = getMobilePlatform();
+    addButton(mobilePlatform ? 'Open Wi-Fi settings' : 'Copy Wi-Fi details', () => {
+      if (mobilePlatform) {
+        openWifiSettings();
         return;
       }
       const details = [wifi?.ssid && `Network: ${wifi.ssid}`, wifi?.password && `Password: ${wifi.password}`].filter(Boolean).join('\n');
@@ -354,7 +375,7 @@ function showResult(record: ScanRecord) {
     const mapUrl = getMapUrl(record.text);
     if (mapUrl) addButton('Open in Maps ↗', () => window.open(mapUrl, '_blank', 'noopener,noreferrer'), true);
   }
-  if (record.type === 'Contact') addButton('Save contact', () => { void saveContactFile(record.text); }, true);
+  if (record.type === 'Contact') addButton('Save to Contacts', () => { void saveContactFile(record.text); }, true);
   const favoriteForm = $('favorite-form') as HTMLFormElement;
   favoriteForm.hidden = true;
   ($('favorite-title') as HTMLInputElement).value = favoritesById.get(record.id)?.title || '';

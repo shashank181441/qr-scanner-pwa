@@ -4,12 +4,14 @@ import { NotFoundException } from '@zxing/library';
 type ScanRecord = { id: string; text: string; type: string; format: string; createdAt: number };
 type FavoriteRecord = ScanRecord & { title: string; notes: string; savedAt: number };
 type ScanBackup = { format: 'qr-scanner-backup'; version: 1; exportedAt: string; history: ScanRecord[]; favorites: FavoriteRecord[] };
+type LocalData = { version: 1; history: ScanRecord[]; favorites: FavoriteRecord[] };
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $('camera-video') as HTMLVideoElement;
 const statusEl = $('scanner-status');
 const toastRegion = $('toast-region');
 const reader = new BrowserMultiFormatReader();
 const supportedImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const localDataKey = 'qr-scanner-local-data-v1';
 let controls: { stop: () => void } | undefined;
 let facingMode: 'environment' | 'user' = 'environment';
 let currentResult: ScanRecord | undefined;
@@ -17,7 +19,7 @@ let favoritesById = new Map<string, FavoriteRecord>();
 let cameraSession = 0;
 let cameraStartInProgress = false;
 const batchSeen = new Set<string>();
-let dbPromise: Promise<IDBDatabase> | undefined;
+let storageReady: Promise<void> | undefined;
 
 function toast(message: string) {
   toastRegion.textContent = message;
@@ -56,77 +58,142 @@ function classify(text: string): { type: string; action?: { label: string; href:
   if (value) return { type: 'Text' };
   return { type: 'Other' };
 }
-function getDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('qr-scanner-local', 2);
-    let blocked = false;
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('scans')) {
-        const store = db.createObjectStore('scans', { keyPath: 'id' });
-        store.createIndex('createdAt', 'createdAt');
-        store.createIndex('type', 'type');
-      }
-      if (!db.objectStoreNames.contains('favorites')) {
-        const store = db.createObjectStore('favorites', { keyPath: 'id' });
-        store.createIndex('savedAt', 'savedAt');
-      }
+function parseLocalData(value: unknown): LocalData {
+  if (!isObject(value) || value.version !== 1 || !Array.isArray(value.history) || !Array.isArray(value.favorites)) {
+    throw new Error('Saved QR data is invalid. Export backups may still be available.');
+  }
+  return {
+    version: 1,
+    history: value.history.map(parseScanRecord),
+    favorites: value.favorites.map(parseFavoriteRecord)
+  };
+}
+function readLocalData(): LocalData {
+  const raw = localStorage.getItem(localDataKey);
+  return raw === null ? { version: 1, history: [], favorites: [] } : parseLocalData(JSON.parse(raw) as unknown);
+}
+function writeLocalData(data: LocalData): void {
+  try {
+    localStorage.setItem(localDataKey, JSON.stringify(data));
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+      throw new Error('Browser storage is full. Export a backup before removing any scans.');
+    }
+    throw error;
+  }
+}
+function readLegacyIndexedDB(): Promise<{ history: ScanRecord[]; favorites: FavoriteRecord[] }> {
+  if (!('indexedDB' in window)) return Promise.resolve({ history: [], favorites: [] });
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (data: { history: ScanRecord[]; favorites: FavoriteRecord[] }) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      resolve(data);
     };
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error('Storage upgrade is blocked. Close other QR Scanner tabs, then reload this page.'));
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      reject(error);
+    };
+    const timeout = window.setTimeout(() => fail(new Error('Reading the previous QR database timed out.')), 2000);
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open('qr-scanner-local');
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    request.onupgradeneeded = () => request.transaction?.abort();
+    request.onblocked = () => fail(new Error('The previous QR database is busy in another tab.'));
+    request.onerror = () => {
+      if (request.error?.name === 'AbortError') finish({ history: [], favorites: [] });
+      else fail(request.error || new Error('Could not read the previous QR database.'));
     };
     request.onsuccess = () => {
-      if (blocked) {
-        request.result.close();
+      const db = request.result;
+      if (settled) {
+        db.close();
         return;
       }
-      request.result.onversionchange = () => {
-        request.result.close();
-        dbPromise = undefined;
+      const stores = ['scans', 'favorites'].filter((name) => db.objectStoreNames.contains(name));
+      if (!stores.length) {
+        db.close();
+        finish({ history: [], favorites: [] });
+        return;
+      }
+      const transaction = db.transaction(stores, 'readonly');
+      let history: unknown[] = [];
+      let favorites: unknown[] = [];
+      if (stores.includes('scans')) {
+        const getHistory = transaction.objectStore('scans').getAll();
+        getHistory.onsuccess = () => { history = getHistory.result; };
+      }
+      if (stores.includes('favorites')) {
+        const getFavorites = transaction.objectStore('favorites').getAll();
+        getFavorites.onsuccess = () => { favorites = getFavorites.result; };
+      }
+      transaction.oncomplete = () => {
+        db.close();
+        try {
+          finish({
+            history: history.map(parseScanRecord),
+            favorites: favorites.map(parseFavoriteRecord)
+          });
+        } catch (error) {
+          fail(error);
+        }
       };
-      resolve(request.result);
+      transaction.onerror = () => {
+        db.close();
+        fail(transaction.error || new Error('Could not read the previous QR database.'));
+      };
     };
-    request.onerror = () => reject(request.error || new Error('Could not open local storage.'));
-  }).catch((error: unknown) => {
-    dbPromise = undefined;
-    throw error;
   });
-  return dbPromise;
 }
-function transactionDone(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error || new Error('Local storage transaction was aborted.'));
-    transaction.onerror = () => reject(transaction.error || new Error('Could not write to local storage.'));
-  });
+async function ensureLocalStorage(): Promise<void> {
+  if (!storageReady) {
+    storageReady = (async () => {
+      const existing = localStorage.getItem(localDataKey);
+      if (existing !== null) {
+        parseLocalData(JSON.parse(existing) as unknown);
+        return;
+      }
+      let data: LocalData = { version: 1, history: [], favorites: [] };
+      try {
+        const previous = await readLegacyIndexedDB();
+        data = { version: 1, ...previous };
+      } catch (error) {
+        console.warn('Could not migrate saved QR data from IndexedDB.', error);
+        toast(error instanceof Error
+          ? `Old QR data could not be migrated and remains in the previous database: ${error.message}`
+          : 'Old QR data could not be migrated and remains in the previous database.');
+      }
+      writeLocalData(data);
+    })().catch((error: unknown) => {
+      storageReady = undefined;
+      throw error;
+    });
+  }
+  await storageReady;
 }
 async function allRecords(): Promise<ScanRecord[]> {
-  const db = await getDB();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('scans', 'readonly').objectStore('scans').getAll();
-    request.onsuccess = () => resolve((request.result as ScanRecord[]).sort((a,b) => b.createdAt-a.createdAt));
-    request.onerror = () => reject(request.error);
-  });
+  await ensureLocalStorage();
+  return readLocalData().history.sort((a, b) => b.createdAt - a.createdAt);
 }
 async function saveRecord(text: string, format = 'QR_CODE'): Promise<ScanRecord> {
   const parsed = classify(text);
   const record: ScanRecord = { id: crypto.randomUUID(), text, type: parsed.type, format, createdAt: Date.now() };
-  const db = await getDB();
-  const transaction = db.transaction('scans', 'readwrite');
-  const committed = transactionDone(transaction);
-  transaction.objectStore('scans').add(record);
-  await committed;
+  await ensureLocalStorage();
+  const data = readLocalData();
+  writeLocalData({ ...data, history: [...data.history, record] });
   return record;
 }
 async function allFavorites(): Promise<FavoriteRecord[]> {
-  const db = await getDB();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('favorites', 'readonly').objectStore('favorites').getAll();
-    request.onsuccess = () => resolve((request.result as FavoriteRecord[]).sort((a, b) => b.savedAt - a.savedAt));
-    request.onerror = () => reject(request.error);
-  });
+  await ensureLocalStorage();
+  return readLocalData().favorites.sort((a, b) => b.savedAt - a.savedAt);
 }
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -177,37 +244,36 @@ function parseBackup(value: unknown): { history: ScanRecord[]; favorites: Favori
   };
 }
 async function importRecords(history: ScanRecord[], favorites: FavoriteRecord[]): Promise<void> {
-  const db = await getDB();
-  const transaction = db.transaction(['scans', 'favorites'], 'readwrite');
-  const committed = transactionDone(transaction);
-  const scans = transaction.objectStore('scans');
-  const savedFavorites = transaction.objectStore('favorites');
-  history.forEach((record) => scans.put(record));
-  favorites.forEach((favorite) => savedFavorites.put(favorite));
-  await committed;
+  await ensureLocalStorage();
+  const data = readLocalData();
+  const historyById = new Map(data.history.map((record) => [record.id, record]));
+  const favoritesById = new Map(data.favorites.map((favorite) => [favorite.id, favorite]));
+  history.forEach((record) => historyById.set(record.id, record));
+  favorites.forEach((favorite) => favoritesById.set(favorite.id, favorite));
+  writeLocalData({
+    version: 1,
+    history: Array.from(historyById.values()),
+    favorites: Array.from(favoritesById.values())
+  });
 }
 async function saveFavorite(record: ScanRecord, title: string, notes: string): Promise<FavoriteRecord> {
   const favorite: FavoriteRecord = { ...record, title: title.trim(), notes: notes.trim(), savedAt: Date.now() };
-  const db = await getDB();
-  const transaction = db.transaction('favorites', 'readwrite');
-  const committed = transactionDone(transaction);
-  transaction.objectStore('favorites').put(favorite);
-  await committed;
+  await ensureLocalStorage();
+  const data = readLocalData();
+  const favoritesById = new Map(data.favorites.map((saved) => [saved.id, saved]));
+  favoritesById.set(favorite.id, favorite);
+  writeLocalData({ ...data, favorites: Array.from(favoritesById.values()) });
   return favorite;
 }
 async function deleteFavorite(id: string): Promise<void> {
-  const db = await getDB();
-  const transaction = db.transaction('favorites', 'readwrite');
-  const committed = transactionDone(transaction);
-  transaction.objectStore('favorites').delete(id);
-  await committed;
+  await ensureLocalStorage();
+  const data = readLocalData();
+  writeLocalData({ ...data, favorites: data.favorites.filter((favorite) => favorite.id !== id) });
 }
 async function deleteRecord(id: string) {
-  const db = await getDB();
-  const transaction = db.transaction('scans', 'readwrite');
-  const committed = transactionDone(transaction);
-  transaction.objectStore('scans').delete(id);
-  await committed;
+  await ensureLocalStorage();
+  const data = readLocalData();
+  writeLocalData({ ...data, history: data.history.filter((record) => record.id !== id) });
   await renderHistory();
 }
 function parseWifiPayload(text: string): { ssid?: string; password?: string; security?: string; hidden?: boolean } | undefined {
@@ -396,6 +462,7 @@ async function handleDecoded(text: string, format = 'QR_CODE', persist = true): 
   const now = Date.now();
   let record: ScanRecord;
   let savedToHistory = !persist;
+  let saveError: unknown;
   try {
     record = persist
       ? await saveRecord(text, format)
@@ -404,6 +471,7 @@ async function handleDecoded(text: string, format = 'QR_CODE', persist = true): 
   } catch (error) {
     console.error(error);
     savedToHistory = false;
+    saveError = error;
     record = { id: crypto.randomUUID(), text, type: classify(text).type, format, createdAt: now };
   }
   showResult(record);
@@ -423,8 +491,9 @@ async function handleDecoded(text: string, format = 'QR_CODE', persist = true): 
     setStatus('QR code detected and saved to this browser. Review the decoded content before opening anything.');
     toast('QR code scanned and saved.');
   } else {
-    setStatus('QR code decoded, but it could not be saved. Check browser storage settings before leaving this page.');
-    toast('QR decoded, but history was not saved.');
+    const reason = saveError instanceof Error ? ` ${saveError.message}` : '';
+    setStatus(`QR code decoded, but it could not be saved.${reason}`);
+    toast(`QR decoded, but history was not saved.${reason}`);
   }
   return record;
 }
@@ -773,7 +842,7 @@ $('favorite-form').addEventListener('submit', async (event) => {
     );
   } catch (error) {
     console.error(error);
-    toast('Could not save this favorite. Check browser storage settings.');
+    toast(error instanceof Error ? `Could not save this favorite: ${error.message}` : 'Could not save this favorite.');
     return;
   }
   favoritesById.set(saved.id, saved);
@@ -796,11 +865,9 @@ $('history-filter').addEventListener('change', renderHistory);
 $('clear-history').addEventListener('click', async () => {
   if (!confirm('Clear all locally saved scan history? This cannot be undone.')) return;
   try {
-    const db = await getDB();
-    const transaction = db.transaction('scans', 'readwrite');
-    const committed = transactionDone(transaction);
-    transaction.objectStore('scans').clear();
-    await committed;
+    await ensureLocalStorage();
+    const data = readLocalData();
+    writeLocalData({ ...data, history: [] });
     $('empty-result').removeAttribute('hidden');
     $('result-content').setAttribute('hidden', '');
     currentResult = undefined;

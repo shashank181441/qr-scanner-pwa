@@ -5,7 +5,7 @@ A static-first, privacy-focused QR scanner built with Astro and TypeScript.
 - Deployment target: `https://qr.pshashank.com.np`
 - No application backend or account system.
 - QR decoding and scan history stay in the browser.
-- Persistent history uses IndexedDB.
+- Persistent history and favorites use localStorage, with a one-time migration attempt from the previous IndexedDB database.
 - Custom service worker provides offline app-shell and page caching.
 
 ## Requirements
@@ -50,7 +50,7 @@ The target domain is configured in `astro.config.mjs`. Update it if deploying el
 - Native `BarcodeDetector` multi-code detection where supported.
 - Batch mode records consecutive detections.
 - QR payload classification and safe action previews.
-- IndexedDB history with search, type filtering, deletion and export.
+- LocalStorage history and favorites with search, deletion, editing and JSON backup/restore.
 - Light/dark/system theme.
 - Offline shell, cached pages and offline help content.
 - Android install prompt where supported and iOS Add to Home Screen guidance.
@@ -68,6 +68,8 @@ The target domain is configured in `astro.config.mjs`. Update it if deploying el
 ## Privacy
 
 Images and decoded payloads are processed locally. This project contains no analytics SDK, remote decoding API, login, or application backend. Browser storage remains on the user's device and can be cleared by the user through the app or browser settings.
+
+History and favorites are stored in localStorage for the current browser and site origin. They do not expire automatically, but browser settings, private browsing, storage limits or clearing site data can remove them. Export a backup to transfer data between browsers or devices.
 
 ## Verification checklist
 

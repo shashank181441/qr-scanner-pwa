@@ -1,4 +1,4 @@
-const VERSION = 'qr-scanner-v5';
+const VERSION = 'qr-scanner-v6';
 const ROUTES = [
   '/',
   '/about/',
@@ -12,7 +12,8 @@ const ROUTES = [
   '/guides/scan-qr-code-on-android/',
   '/guides/scan-qr-code-from-screenshot/'
 ];
-const LOCALIZED_ROUTES = ['es', 'zh-cn', 'ja'].flatMap((locale) =>
+const LOCALES = ['es', 'zh-cn', 'ja', 'fr', 'de', 'pt', 'ar', 'hi', 'ru'];
+const LOCALIZED_ROUTES = LOCALES.flatMap((locale) =>
   ROUTES.map((route) => `/${locale}${route}`)
 );
 const IS_LOCAL_DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
@@ -20,7 +21,13 @@ const LOCALIZED_ASSETS = IS_LOCAL_DEV ? [] : [
   '/i18n-runtime.js',
   '/i18n/es.json',
   '/i18n/zh-cn.json',
-  '/i18n/ja.json'
+  '/i18n/ja.json',
+  '/i18n/fr.json',
+  '/i18n/de.json',
+  '/i18n/pt.json',
+  '/i18n/ar.json',
+  '/i18n/hi.json',
+  '/i18n/ru.json'
 ];
 const APP_SHELL = [
   ...ROUTES,

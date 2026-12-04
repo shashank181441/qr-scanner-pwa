@@ -28,8 +28,19 @@ function toast(message: string) {
 }
 function setStatus(message: string) { statusEl.textContent = message; }
 function formatScanDate(timestamp: number): string {
-  const language = document.documentElement.lang;
-  const locale = language === 'zh-CN' ? 'zh-CN' : language === 'ja' ? 'ja-JP' : language === 'es' ? 'es-ES' : 'en-US';
+  const locales: Record<string, string> = {
+    en: 'en-US',
+    es: 'es-ES',
+    'zh-CN': 'zh-CN',
+    ja: 'ja-JP',
+    fr: 'fr-FR',
+    de: 'de-DE',
+    pt: 'pt-BR',
+    ar: 'ar',
+    hi: 'hi-IN',
+    ru: 'ru-RU'
+  };
+  const locale = locales[document.documentElement.lang] || 'en-US';
   return new Date(timestamp).toLocaleString(locale);
 }
 function supportsImageFile(file: File): boolean {

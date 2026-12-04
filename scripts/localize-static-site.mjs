@@ -12,8 +12,16 @@ const locales = [
   { code: 'en', hreflang: 'en', ogLocale: 'en_US', name: 'English' },
   { code: 'es', hreflang: 'es', ogLocale: 'es_ES', name: 'Español' },
   { code: 'zh-cn', hreflang: 'zh-CN', ogLocale: 'zh_CN', name: '简体中文' },
-  { code: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', name: '日本語' }
+  { code: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', name: '日本語' },
+  { code: 'fr', hreflang: 'fr', ogLocale: 'fr_FR', name: 'Français' },
+  { code: 'de', hreflang: 'de', ogLocale: 'de_DE', name: 'Deutsch' },
+  { code: 'pt', hreflang: 'pt', ogLocale: 'pt_BR', name: 'Português' },
+  { code: 'ar', hreflang: 'ar', ogLocale: 'ar_AR', name: 'العربية', direction: 'rtl' },
+  { code: 'hi', hreflang: 'hi', ogLocale: 'hi_IN', name: 'हिन्दी' },
+  { code: 'ru', hreflang: 'ru', ogLocale: 'ru_RU', name: 'Русский' }
 ];
+const localeCodes = locales.filter((locale) => locale.code !== 'en').map((locale) => locale.code).join('|');
+const localePrefix = new RegExp(`^/(?:${localeCodes})(?=/|$)`, 'i');
 
 function elements(node, predicate, result = []) {
   if (node.tagName && predicate(node)) result.push(node);
@@ -74,8 +82,7 @@ function localizedHref(href, locale) {
     || /^\/(?:manifest\.webmanifest|sw\.js|robots\.txt|sitemap\.xml|favicon\.ico)$/.test(href)
     || /\.[a-z0-9]{2,8}(?:[?#].*)?$/i.test(href)) return href;
   const path = new URL(href, site).pathname;
-  const prefix = /^\/(?:es|zh-cn|ja)(?:\/|$)/i;
-  const unprefixedPath = path.replace(prefix, '/');
+  const unprefixedPath = path.replace(localePrefix, '/');
   return locale === 'en' ? unprefixedPath : `/${locale}${unprefixedPath}`;
 }
 
@@ -100,7 +107,18 @@ function addLanguagePicker(document, routePath, locale, dictionary = {}) {
   translateTree(picker, dictionary);
   const label = elements(picker, (node) => node.tagName === 'span')[0];
   const select = elements(picker, (node) => node.tagName === 'select')[0];
-  const pickerLabel = { en: 'Language', es: 'Idioma', 'zh-cn': '语言', ja: '言語' }[locale.code];
+  const pickerLabel = {
+    en: 'Language',
+    es: 'Idioma',
+    'zh-cn': '语言',
+    ja: '言語',
+    fr: 'Langue',
+    de: 'Sprache',
+    pt: 'Idioma',
+    ar: 'اللغة',
+    hi: 'भाषा',
+    ru: 'Язык'
+  }[locale.code];
   if (label) label.childNodes[0].value = pickerLabel;
   const ariaLabel = select?.attrs.find((attribute) => attribute.name === 'aria-label');
   if (ariaLabel) ariaLabel.value = pickerLabel;
@@ -108,7 +126,7 @@ function addLanguagePicker(document, routePath, locale, dictionary = {}) {
   const head = elements(document, (node) => node.tagName === 'head')[0];
   head?.childNodes.push(parseFragment('<style>.language-switcher{display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem}.language-switcher select{max-width:9rem;padding:.4rem;border:1px solid currentColor;border-radius:.5rem;background:transparent;color:inherit}@media(max-width:600px){.language-switcher>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.language-switcher select{max-width:7rem}}</style>').childNodes[0]);
   const body = elements(document, (node) => node.tagName === 'body')[0];
-  body?.childNodes.push(parseFragment(`<script>(()=>{const s=document.querySelector('[data-language-switch]');if(!s)return;const p=location.pathname.replace(/^\\/(?:es|zh-cn|ja)(?=\\/|$)/,'').replace(/\\/{2,}/g,'/')||'/';s.addEventListener('change',()=>{location.assign((s.value==='en'?'':'/'+s.value)+p+location.search+location.hash)})})()</script>`).childNodes[0]);
+  body?.childNodes.push(parseFragment(`<script>(()=>{const s=document.querySelector('[data-language-switch]');if(!s)return;const p=location.pathname.replace(/^\\/(?:${localeCodes})(?=\\/|$)/i,'').replace(/\\/{2,}/g,'/')||'/';s.addEventListener('change',()=>{location.assign((s.value==='en'?'':'/'+s.value)+p+location.search+location.hash)})})()</script>`).childNodes[0]);
   if (routePath !== '/') {
     const currentPath = locale.code === 'en' ? routePath : `/${locale.code}${routePath}`;
     const canonical = elements(document, (node) => node.tagName === 'link' && node.attrs?.some((attribute) => attribute.name === 'rel' && attribute.value === 'canonical'))[0];
@@ -171,6 +189,11 @@ for (const routePath of routes) {
     const html = elements(document, (node) => node.tagName === 'html')[0];
     const langAttr = html?.attrs.find((attribute) => attribute.name === 'lang');
     if (langAttr) langAttr.value = locale.hreflang;
+    if (locale.direction) {
+      const directionAttr = html?.attrs.find((attribute) => attribute.name === 'dir');
+      if (directionAttr) directionAttr.value = locale.direction;
+      else html?.attrs.push({ name: 'dir', value: locale.direction });
+    }
     const ogLocale = elements(document, (item) => item.tagName === 'meta' && item.attrs?.some((attribute) => attribute.name === 'property' && attribute.value === 'og:locale'))[0];
     if (ogLocale) ogLocale.attrs.find((attribute) => attribute.name === 'content').value = locale.ogLocale;
     else elements(document, (item) => item.tagName === 'head')[0]?.childNodes.push(

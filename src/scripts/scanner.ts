@@ -27,6 +27,11 @@ function toast(message: string) {
   window.setTimeout(() => toastRegion.classList.remove('visible'), 2800);
 }
 function setStatus(message: string) { statusEl.textContent = message; }
+function formatScanDate(timestamp: number): string {
+  const language = document.documentElement.lang;
+  const locale = language === 'zh-CN' ? 'zh-CN' : language === 'ja' ? 'ja-JP' : language === 'es' ? 'es-ES' : 'en-US';
+  return new Date(timestamp).toLocaleString(locale);
+}
 function supportsImageFile(file: File): boolean {
   if (supportedImageTypes.has(file.type.toLowerCase())) return true;
   return !file.type && /\.(png|jpe?g|webp)$/i.test(file.name);
@@ -455,7 +460,7 @@ function showResult(record: ScanRecord) {
     favoriteForm.hidden = false;
     ($('favorite-title') as HTMLInputElement).focus();
   });
-  $('result-meta').textContent = `Scanned ${new Date(record.createdAt).toLocaleString()} · ${record.format}`;
+  $('result-meta').textContent = `Scanned ${formatScanDate(record.createdAt)} · ${record.format}`;
 }
 async function handleDecoded(text: string, format = 'QR_CODE', persist = true): Promise<ScanRecord | undefined> {
   if (!text) return undefined;
@@ -525,7 +530,7 @@ async function renderHistory() {
     content.className = 'history-text';
     content.textContent = record.text;
     const date = document.createElement('small');
-    date.textContent = new Date(record.createdAt).toLocaleString();
+    date.textContent = formatScanDate(record.createdAt);
     main.append(type, content, date);
     main.addEventListener('click', () => showResult(record));
     const remove = document.createElement('button');

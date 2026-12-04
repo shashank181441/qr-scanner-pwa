@@ -1,5 +1,5 @@
-const VERSION = 'qr-scanner-v3';
-const APP_SHELL = [
+const VERSION = 'qr-scanner-v5';
+const ROUTES = [
   '/',
   '/about/',
   '/contact/',
@@ -10,7 +10,22 @@ const APP_SHELL = [
   '/guides/scan-qr-code-from-image/',
   '/guides/scan-qr-code-on-iphone/',
   '/guides/scan-qr-code-on-android/',
-  '/guides/scan-qr-code-from-screenshot/',
+  '/guides/scan-qr-code-from-screenshot/'
+];
+const LOCALIZED_ROUTES = ['es', 'zh-cn', 'ja'].flatMap((locale) =>
+  ROUTES.map((route) => `/${locale}${route}`)
+);
+const IS_LOCAL_DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
+const LOCALIZED_ASSETS = IS_LOCAL_DEV ? [] : [
+  '/i18n-runtime.js',
+  '/i18n/es.json',
+  '/i18n/zh-cn.json',
+  '/i18n/ja.json'
+];
+const APP_SHELL = [
+  ...ROUTES,
+  ...(IS_LOCAL_DEV ? [] : LOCALIZED_ROUTES),
+  ...LOCALIZED_ASSETS,
   '/manifest.webmanifest',
   '/qr-scanner-svg-logos/qr-scanner-icon.svg',
   '/qr-scanner-svg-logos/qr-scanner-full.svg'

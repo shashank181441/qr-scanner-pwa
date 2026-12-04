@@ -4,7 +4,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="QR Scanner — Free Online QR Code Scanner"
-  description="Scan QR codes privately with your camera, image uploads, photo gallery or clipboard. Supports batch scanning and offline use."
+  description="Scan QR codes online for free with your camera, a photo, screenshot or clipboard. Decode links, Wi-Fi, contacts and more privately in your browser—no uploads or account required."
   pageType="WebApplication"
 >
   <div class="app-shell">
@@ -40,13 +40,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
             <span class="status-dot"></span> PRIVATE BY DESIGN · WORKS OFFLINE
           </div>
           <h1>
-            Scan anything.
+            Free online QR code scanner.
             <br />
-            <span class="gradient-text">Keep it private.</span>
+            <span class="gradient-text">Scan safely. Stay private.</span>
           </h1>
           <p class="hero-copy">
-            A fast, simple QR scanner that runs right in your browser. No
-            account, no uploads, no tracking of what you scan.
+            Scan QR codes online for free with your camera, image upload,
+            gallery photo or clipboard. Decode links, Wi-Fi details, contacts
+            and locations in your browser—without uploading your scans or
+            creating an account.
           </p>
         </div>
         <div class="hero-badge" aria-hidden="true">
@@ -367,6 +369,37 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         </div>
       </section>
 
+      <section class="seo-content panel" aria-labelledby="scan-methods-heading">
+        <div>
+          <span class="panel-kicker">A FREE QR CODE READER FOR EVERYDAY USE</span>
+          <h2 id="scan-methods-heading">
+            Scan QR codes with your camera, photo, screenshot or clipboard.
+          </h2>
+          <p>
+            This free online QR code scanner reads QR codes directly in your
+            browser. Start the camera to scan a code in front of you, or choose
+            an image when the QR code is already on your phone or computer.
+            Batch scanning can capture multiple codes in supported browsers.
+          </p>
+          <p>
+            The scanner can decode website links, plain text, Wi-Fi network
+            details, contact cards, phone numbers, email addresses, calendar
+            events and map locations. Check the decoded result before opening
+            links or taking action.
+          </p>
+        </div>
+        <div class="seo-guides">
+          <h3>Choose how you want to scan</h3>
+          <a href="/guides/how-to-scan-qr-code/">How to scan a QR code</a>
+          <a href="/guides/scan-qr-code-from-image/">Scan a QR code from an image</a>
+          <a href="/guides/scan-qr-code-from-screenshot/">Scan a QR code from a screenshot</a>
+          <p>
+            Images are decoded on your device. Your QR code images and scan
+            results are not uploaded to a decoding server.
+          </p>
+        </div>
+      </section>
+
       <section class="generator-cta">
         <div class="cta-icon">▦</div>
         <div>
@@ -403,6 +436,20 @@ import BaseLayout from "../layouts/BaseLayout.astro";
           <p>
             Yes, after the app and its required assets have been loaded and
             cached.
+          </p>
+        </div>
+        <div class="faq-mini">
+          <strong>Can I scan a QR code from a photo or screenshot?</strong>
+          <p>
+            Yes. Upload a PNG, JPG or WebP image, or paste a screenshot in a
+            supported browser.
+          </p>
+        </div>
+        <div class="faq-mini">
+          <strong>What kinds of QR codes can this scanner read?</strong>
+          <p>
+            It can decode links, text, Wi-Fi details, contacts, locations and
+            other common QR content. Review results before opening or sharing.
           </p>
         </div>
         <a href="/faq/" class="text-link">
@@ -450,6 +497,45 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </div>
 
   <style>
+    .seo-content {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(220px, 0.7fr);
+      gap: 2rem;
+      margin-top: 1.5rem;
+      padding: clamp(1.25rem, 3vw, 2rem);
+    }
+
+    .seo-content h2 {
+      max-width: 24ch;
+    }
+
+    .seo-content p {
+      max-width: 72ch;
+      line-height: 1.7;
+    }
+
+    .seo-guides {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .seo-guides h3 {
+      margin: 0 0 0.25rem;
+    }
+
+    .seo-guides a {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+
+    @media (max-width: 700px) {
+      .seo-content {
+        grid-template-columns: 1fr;
+      }
+    }
+
     /* Mobile fullscreen camera Stop button */
     /* Desktop: keep the regular Stop Camera button visible */
     .camera-stop-fab {
@@ -492,6 +578,45 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       }
     }
   </style>
+
+  <script type="application/ld+json" set:html={JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: [
+      {
+        '@type': 'Question',
+        name: 'Does this scanner upload my images?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'No. Image processing and QR decoding happen locally in your browser.'
+        }
+      },
+      {
+        '@type': 'Question',
+        name: 'Can I scan without internet?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Yes, after the app and its required assets have been loaded and cached.'
+        }
+      },
+      {
+        '@type': 'Question',
+        name: 'Can I scan a QR code from a photo or screenshot?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Yes. Upload a PNG, JPG or WebP image, or paste a screenshot in a supported browser.'
+        }
+      },
+      {
+        '@type': 'Question',
+        name: 'What kinds of QR codes can this scanner read?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'It can decode links, text, Wi-Fi details, contacts, locations and other common QR content. Review results before opening or sharing.'
+        }
+      }
+    ]
+  })} />
 
   <script>
     import "../scripts/scanner.ts";

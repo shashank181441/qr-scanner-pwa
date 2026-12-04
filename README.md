@@ -6,6 +6,7 @@ A static-first, privacy-focused QR scanner built with Astro and TypeScript.
 - No application backend or account system.
 - QR decoding and scan history stay in the browser.
 - Persistent history and favorites use localStorage, with a one-time migration attempt from the previous IndexedDB database.
+- The production build generates Spanish, Simplified Chinese and Japanese page versions under `/es/`, `/zh-cn/` and `/ja/`, with language switcher, canonical URLs, hreflang metadata and sitemap entries.
 - Custom service worker provides offline app-shell and page caching.
 
 ## Requirements
@@ -55,6 +56,7 @@ The target domain is configured in `astro.config.mjs`. Update it if deploying el
 - Offline shell, cached pages and offline help content.
 - Android install prompt where supported and iOS Add to Home Screen guidance.
 - Static SEO pages, sitemap and robots.txt.
+- Localized static pages for English, Spanish, Simplified Chinese and Japanese, including translated scanner UI.
 
 ## Important browser limitations
 

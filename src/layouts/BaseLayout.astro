@@ -24,10 +24,13 @@ const canonicalUrl = new URL(canonical, Astro.site);
     <meta name="apple-mobile-web-app-title" content="QR Scanner" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="QR Scanner" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
     <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
     <title>{title}</title>
     <script is:inline>
       (() => {
@@ -43,6 +46,9 @@ const canonicalUrl = new URL(canonical, Astro.site);
       name: title,
       description,
       url: canonicalUrl.href,
+      inLanguage: 'en',
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Any',
       isAccessibleForFree: true
     })} />
   </head>

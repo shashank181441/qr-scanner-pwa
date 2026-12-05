@@ -6,7 +6,7 @@ A static-first, privacy-focused QR scanner built with Astro and TypeScript.
 - No application backend or account system.
 - QR decoding and scan history stay in the browser.
 - Persistent history and favorites use localStorage, with a one-time migration attempt from the previous IndexedDB database.
-- The production build generates Spanish, Simplified Chinese and Japanese page versions under `/es/`, `/zh-cn/` and `/ja/`, with language switcher, canonical URLs, hreflang metadata and sitemap entries.
+- The production build generates page versions in nine additional languages under locale-prefixed URLs, with language switcher, canonical URLs, hreflang metadata and sitemap entries.
 - Custom service worker provides offline app-shell and page caching.
 
 ## Requirements
@@ -41,6 +41,10 @@ Configure the host to:
 - Avoid caching `sw.js` for a long time; use `Cache-Control: no-cache`.
 - Configure SPA-style fallback only if your hosting platform requires it. This is a multi-page static site, so normal static-file routing is preferred.
 
+For GitHub Pages, the deployment workflow builds the site before publishing it. In repository **Settings → Pages**, confirm the custom domain is `qr.pshashank.com.np` and enable **Enforce HTTPS** once GitHub has issued the certificate. HTTPS redirects and certificate issuance are managed by GitHub Pages, not by files in this repository.
+
+To monitor indexing, verify `qr.pshashank.com.np` as a domain property in Google Search Console and submit `https://qr.pshashank.com.np/sitemap.xml`.
+
 The target domain is configured in `astro.config.mjs`. Update it if deploying elsewhere.
 
 ## Included functionality
@@ -55,8 +59,8 @@ The target domain is configured in `astro.config.mjs`. Update it if deploying el
 - Light/dark/system theme.
 - Offline shell, cached pages and offline help content.
 - Android install prompt where supported and iOS Add to Home Screen guidance.
-- Static SEO pages, sitemap and robots.txt.
-- Localized static pages for English, Spanish, Simplified Chinese and Japanese, including translated scanner UI.
+- Static SEO pages, sitemap and robots.txt, with structured data for the web application, FAQ and page breadcrumbs.
+- Localized static pages for English, Spanish, Simplified Chinese, Japanese, French, German, Portuguese, Arabic, Hindi and Russian, including translated scanner UI.
 
 ## Important browser limitations
 

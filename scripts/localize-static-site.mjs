@@ -33,6 +33,11 @@ function normalize(value) {
   return value.replace(/\s+/g, ' ').trim();
 }
 
+function textContent(node) {
+  if (node.nodeName === '#text') return node.value;
+  return (node.childNodes || []).map(textContent).join('').replace(/\s+/g, ' ').trim();
+}
+
 function translateTree(node, dictionary, excluded = false) {
   const isExcluded = excluded || ['script', 'style', 'textarea', 'code', 'pre'].includes(node.tagName);
   if (node.nodeName === '#text' && !isExcluded) {
@@ -109,6 +114,13 @@ function addAlternateLinks(document, routePath) {
 }
 
 function addLanguagePicker(document, routePath, locale, dictionary = {}) {
+  const currentPath = localizedPath(routePath, locale.code);
+  const canonical = elements(document, (node) => node.tagName === 'link' && node.attrs?.some((attribute) => attribute.name === 'rel' && attribute.value === 'canonical'))[0];
+  if (canonical) {
+    const href = canonical.attrs.find((attribute) => attribute.name === 'href');
+    if (href) href.value = `${site}${currentPath}`;
+  }
+
   const topActions = elements(document, (node) => node.attrs?.some((attribute) => attribute.name === 'class' && attribute.value.split(/\s+/).includes('top-actions')))[0];
   if (!topActions) return;
   const pickerLabel = {
@@ -140,14 +152,6 @@ function addLanguagePicker(document, routePath, locale, dictionary = {}) {
   head?.childNodes.push(parseFragment('<style>.language-switcher{display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem}.language-switcher select{max-width:9rem;padding:.4rem;border:1px solid currentColor;border-radius:.5rem;background:transparent;color:inherit}@media(max-width:600px){.language-switcher>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.language-switcher select{max-width:7rem}}</style>').childNodes[0]);
   const body = elements(document, (node) => node.tagName === 'body')[0];
   body?.childNodes.push(parseFragment(`<script>(()=>{const switches=document.querySelectorAll('[data-language-switch]');if(!switches.length)return;const p=location.pathname.replace(/^\\/(?:${localeCodes})(?=\\/|$)/i,'').replace(/\\/{2,}/g,'/')||'/';switches.forEach(s=>s.addEventListener('change',()=>{location.assign((s.value==='en'?'':'/'+s.value)+p+location.search+location.hash)}))})()</script>`).childNodes[0]);
-  if (routePath !== '/') {
-    const currentPath = locale.code === 'en' ? routePath : `/${locale.code}${routePath}`;
-    const canonical = elements(document, (node) => node.tagName === 'link' && node.attrs?.some((attribute) => attribute.name === 'rel' && attribute.value === 'canonical'))[0];
-    if (canonical) {
-      const href = canonical.attrs.find((attribute) => attribute.name === 'href');
-      if (href) href.value = `${site}${currentPath}`;
-    }
-  }
 }
 
 function updateStructuredData(document, locale, routePath, dictionary) {
@@ -172,6 +176,68 @@ function updateStructuredData(document, locale, routePath, dictionary) {
   }
 }
 
+function addContentStructuredData(document, routePath, locale) {
+  const head = elements(document, (node) => node.tagName === 'head')[0];
+  if (!head) throw new Error(`Could not find document head while adding structured data for ${routePath}.`);
+
+  if (routePath !== '/') {
+    const title = elements(document, (node) => node.tagName === 'title')[0];
+    const name = title ? textContent(title) : '';
+    if (!name) throw new Error(`Could not find a page title while adding breadcrumb data for ${routePath}.`);
+    const breadcrumb = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'QR Scanner',
+          item: `${site}${localizedPath('/', locale.code)}`
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name,
+          item: `${site}${localizedPath(routePath, locale.code)}`
+        }
+      ]
+    };
+    head.childNodes.push(parseFragment(`<script type="application/ld+json">${JSON.stringify(breadcrumb)}</script>`).childNodes[0]);
+  }
+
+  if (routePath === '/faq/') {
+    const main = elements(document, (node) => node.tagName === 'main')[0];
+    const headings = [];
+    function collectHeadings(node) {
+      for (const child of node.childNodes || []) {
+        if (child.tagName === 'h2') headings.push({ node: child, parent: node });
+        collectHeadings(child);
+      }
+    }
+    if (main) collectHeadings(main);
+    const mainEntity = headings.flatMap(({ node, parent }) => {
+      const following = parent.childNodes.slice(parent.childNodes.indexOf(node) + 1);
+      const answer = following.find((sibling) => sibling.tagName);
+      if (answer?.tagName !== 'p') return [];
+      return [{
+        '@type': 'Question',
+        name: textContent(node),
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: textContent(answer)
+        }
+      }];
+    });
+    if (!mainEntity.length) throw new Error('Could not find FAQ question-and-answer content for FAQPage structured data.');
+    const faq = {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity
+    };
+    head.childNodes.push(parseFragment(`<script type="application/ld+json">${JSON.stringify(faq)}</script>`).childNodes[0]);
+  }
+}
+
 const sitemap = await readFile(join(root, 'public/sitemap.xml'), 'utf8');
 const routes = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => routePathFromLoc(match[1]));
 if (!routes.length) throw new Error('The source sitemap contains no routes to localize.');
@@ -193,6 +259,7 @@ for (const routePath of routes) {
   addAlternateLinks(englishDocument, routePath);
   addLanguagePicker(englishDocument, routePath, locales[0]);
   updateStructuredData(englishDocument, locales[0], routePath, {});
+  addContentStructuredData(englishDocument, routePath, locales[0]);
   await writeFile(sourceFile, serialize(englishDocument));
 
   for (const locale of locales.filter((item) => item.code !== 'en')) {
@@ -226,6 +293,7 @@ for (const routePath of routes) {
     if (canonical) canonical.attrs.find((attribute) => attribute.name === 'href').value = `${site}${localizedPath(routePath, locale.code)}`;
     addLanguagePicker(document, routePath, locale, dictionary);
     updateStructuredData(document, locale, routePath, dictionary);
+    addContentStructuredData(document, routePath, locale);
     const runtime = parseFragment(`<script src="/i18n-runtime.js" data-locale="${locale.code}" defer></script>`).childNodes[0];
     elements(document, (item) => item.tagName === 'body')[0]?.childNodes.push(runtime);
 

@@ -111,10 +111,6 @@ function addAlternateLinks(document, routePath) {
 function addLanguagePicker(document, routePath, locale, dictionary = {}) {
   const topActions = elements(document, (node) => node.attrs?.some((attribute) => attribute.name === 'class' && attribute.value.split(/\s+/).includes('top-actions')))[0];
   if (!topActions) return;
-  const picker = parseFragment(`<label class="language-switcher"><span>Language</span><select aria-label="Language" data-language-switch>${locales.map((item) => `<option value="${item.code}"${item.code === locale.code ? ' selected' : ''}>${item.name}</option>`).join('')}</select></label>`).childNodes[0];
-  translateTree(picker, dictionary);
-  const label = elements(picker, (node) => node.tagName === 'span')[0];
-  const select = elements(picker, (node) => node.tagName === 'select')[0];
   const pickerLabel = {
     en: 'Language',
     es: 'Idioma',
@@ -127,14 +123,23 @@ function addLanguagePicker(document, routePath, locale, dictionary = {}) {
     hi: 'भाषा',
     ru: 'Язык'
   }[locale.code];
-  if (label) label.childNodes[0].value = pickerLabel;
-  const ariaLabel = select?.attrs.find((attribute) => attribute.name === 'aria-label');
-  if (ariaLabel) ariaLabel.value = pickerLabel;
-  topActions.childNodes.push(picker);
+  const createPicker = () => {
+    const picker = parseFragment(`<label class="language-switcher"><span>Language</span><select aria-label="Language" data-language-switch>${locales.map((item) => `<option value="${item.code}"${item.code === locale.code ? ' selected' : ''}>${item.name}</option>`).join('')}</select></label>`).childNodes[0];
+    translateTree(picker, dictionary);
+    const label = elements(picker, (node) => node.tagName === 'span')[0];
+    const select = elements(picker, (node) => node.tagName === 'select')[0];
+    if (label) label.childNodes[0].value = pickerLabel;
+    const ariaLabel = select?.attrs.find((attribute) => attribute.name === 'aria-label');
+    if (ariaLabel) ariaLabel.value = pickerLabel;
+    return picker;
+  };
+  topActions.childNodes.push(createPicker());
+  const mobileLanguageSlot = elements(document, (node) => node.attrs?.some((attribute) => attribute.name === 'data-mobile-language-slot'))[0];
+  if (mobileLanguageSlot) mobileLanguageSlot.childNodes.push(createPicker());
   const head = elements(document, (node) => node.tagName === 'head')[0];
   head?.childNodes.push(parseFragment('<style>.language-switcher{display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem}.language-switcher select{max-width:9rem;padding:.4rem;border:1px solid currentColor;border-radius:.5rem;background:transparent;color:inherit}@media(max-width:600px){.language-switcher>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.language-switcher select{max-width:7rem}}</style>').childNodes[0]);
   const body = elements(document, (node) => node.tagName === 'body')[0];
-  body?.childNodes.push(parseFragment(`<script>(()=>{const s=document.querySelector('[data-language-switch]');if(!s)return;const p=location.pathname.replace(/^\\/(?:${localeCodes})(?=\\/|$)/i,'').replace(/\\/{2,}/g,'/')||'/';s.addEventListener('change',()=>{location.assign((s.value==='en'?'':'/'+s.value)+p+location.search+location.hash)})})()</script>`).childNodes[0]);
+  body?.childNodes.push(parseFragment(`<script>(()=>{const switches=document.querySelectorAll('[data-language-switch]');if(!switches.length)return;const p=location.pathname.replace(/^\\/(?:${localeCodes})(?=\\/|$)/i,'').replace(/\\/{2,}/g,'/')||'/';switches.forEach(s=>s.addEventListener('change',()=>{location.assign((s.value==='en'?'':'/'+s.value)+p+location.search+location.hash)}))})()</script>`).childNodes[0]);
   if (routePath !== '/') {
     const currentPath = locale.code === 'en' ? routePath : `/${locale.code}${routePath}`;
     const canonical = elements(document, (node) => node.tagName === 'link' && node.attrs?.some((attribute) => attribute.name === 'rel' && attribute.value === 'canonical'))[0];

@@ -184,3 +184,76 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
   .mobile-scanner-active .camera-options { flex:0 0 auto; gap:8px; flex-wrap:wrap; padding:10px 0 0; border-color:#303144; }
   .mobile-scanner-active .toggle-label,.mobile-scanner-active .batch-count { color:#c2c2d0; }
 }
+.mobile-bottom-nav { display:none; }
+@media(max-width:600px) {
+  .app-shell { padding-bottom:calc(82px + env(safe-area-inset-bottom)); }
+  .top-actions>.language-switcher { display:none; }
+  .mobile-bottom-nav {
+    position:fixed;
+    z-index:15;
+    right:0;
+    bottom:0;
+    left:0;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    align-items:end;
+    min-height:74px;
+    padding:6px 6px max(8px,env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);
+    background:var(--surface);
+    box-shadow:0 -6px 24px rgba(29,26,67,.09);
+  }
+  .mobile-nav-item {
+    display:flex;
+    min-width:0;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:2px;
+    color:var(--muted);
+    font-size:9px;
+    font-weight:700;
+    line-height:1.2;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mobile-nav-item:focus-visible,.mobile-nav-scan:focus-visible {
+    outline:3px solid var(--primary);
+    outline-offset:2px;
+  }
+  .mobile-nav-icon { font-size:19px; line-height:1; }
+  .mobile-nav-label { white-space:nowrap; }
+  .mobile-bottom-nav .mobile-nav-language { display:flex; min-width:0; justify-content:center; }
+  .mobile-bottom-nav .language-switcher { display:flex; flex-direction:column; align-items:center; gap:0; }
+  .mobile-bottom-nav .language-switcher select {
+    width:64px;
+    max-width:64px;
+    padding:3px 1px;
+    border:0;
+    border-radius:7px;
+    background:var(--surface-2);
+    color:var(--text);
+    font-size:9px;
+    text-align:center;
+  }
+  .mobile-nav-scan {
+    display:flex;
+    width:62px;
+    height:62px;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:2px;
+    margin-top:-18px;
+    padding:4px;
+    border:3px solid var(--surface);
+    border-radius:20px;
+    background:linear-gradient(135deg,#8274ff,#5946f0);
+    color:#fff;
+    box-shadow:0 6px 18px rgba(103,87,232,.4);
+    font-size:9px;
+    font-weight:800;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mobile-nav-scan .mobile-nav-icon { font-size:22px; }
+  .mobile-scanner-active .mobile-bottom-nav { display:none; }
+}

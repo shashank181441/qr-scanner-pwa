@@ -240,7 +240,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
             </div>
           </section>
 
-          <section class="panel favorites-panel">
+          <section class="panel favorites-panel" id="favorites-panel">
             <div class="panel-heading">
               <div>
                 <span class="panel-kicker">SAVED ON THIS DEVICE</span>
@@ -257,7 +257,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
             </div>
           </section>
 
-          <section class="panel history-panel">
+          <section class="panel history-panel" id="history-panel">
             <div class="panel-heading">
               <div>
                 <span class="panel-kicker">ON THIS DEVICE</span>
@@ -457,6 +457,38 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         </a>
       </section>
     </main>
+
+    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <div class="mobile-nav-item mobile-nav-language" data-mobile-language-slot>
+        <span class="mobile-nav-icon" aria-hidden="true">A/文</span>
+      </div>
+      <a class="mobile-nav-item" href="#history-panel">
+        <span class="mobile-nav-icon" aria-hidden="true">↺</span>
+        <span class="mobile-nav-label">History</span>
+      </a>
+      <button
+        class="mobile-nav-scan"
+        id="mobile-scan-button"
+        type="button"
+        aria-label="Start camera scanning"
+      >
+        <span class="mobile-nav-icon" aria-hidden="true">▦</span>
+        <span class="mobile-nav-label">Scan</span>
+      </button>
+      <a class="mobile-nav-item" href="#favorites-panel">
+        <span class="mobile-nav-icon" aria-hidden="true">♡</span>
+        <span class="mobile-nav-label">Favorites</span>
+      </a>
+      <a
+        class="mobile-nav-item"
+        href="https://qrcodestation.com"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span class="mobile-nav-icon" aria-hidden="true">＋</span>
+        <span class="mobile-nav-label">Create QR</span>
+      </a>
+    </nav>
 
     <footer class="site-footer">
       <a class="brand footer-brand" href="/" aria-label="QR Scanner home">

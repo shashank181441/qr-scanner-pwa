@@ -782,6 +782,7 @@ function stopCamera(message = 'Camera is off. You can also upload an image below
   setStatus(message);
 }
 $('start-camera').addEventListener('click', startCamera);
+$('mobile-scan-button').addEventListener('click', startCamera);
 $('scan-stage').addEventListener('click', () => {
   if (!controls && !cameraStartInProgress) void startCamera();
 });

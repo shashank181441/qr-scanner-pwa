@@ -1,4 +1,4 @@
-const VERSION = 'qr-scanner-v6';
+const VERSION = 'qr-scanner-v7';
 const ROUTES = [
   '/',
   '/about/',
@@ -34,6 +34,10 @@ const APP_SHELL = [
   ...(IS_LOCAL_DEV ? [] : LOCALIZED_ROUTES),
   ...LOCALIZED_ASSETS,
   '/manifest.webmanifest',
+  '/appstore-images/ios/32.png',
+  '/appstore-images/ios/180.png',
+  '/appstore-images/android/launchericon-192x192.png',
+  '/appstore-images/android/launchericon-512x512.png',
   '/qr-scanner-svg-logos/qr-scanner-icon.svg',
   '/qr-scanner-svg-logos/qr-scanner-full.svg'
 ];

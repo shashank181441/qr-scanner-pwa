@@ -21,7 +21,7 @@ const locales = [
   { code: 'ru', hreflang: 'ru', ogLocale: 'ru_RU', name: 'Русский' }
 ];
 const localeCodes = locales.filter((locale) => locale.code !== 'en').map((locale) => locale.code).join('|');
-const localePrefix = new RegExp(`^/(?:${localeCodes})(?=/|$)`, 'i');
+const localePrefix = new RegExp(`^/(?:${localeCodes})(/|$)`, 'i');
 
 function elements(node, predicate, result = []) {
   if (node.tagName && predicate(node)) result.push(node);
@@ -77,7 +77,15 @@ function localizedPath(routePath, locale) {
 }
 
 function localizedHref(href, locale) {
-  if (!href.startsWith('/') || href.startsWith('//')) return href;
+  if (!href.startsWith('/') || href.startsWith('//')) {
+    const url = new URL(href, site);
+    if (url.protocol === 'https:' && url.hostname === 'qrcodestation.com') {
+      const unprefixedPath = url.pathname.replace(localePrefix, '/');
+      url.pathname = locale === 'en' ? unprefixedPath : `/${locale}${unprefixedPath}`;
+      return url.href;
+    }
+    return href;
+  }
   if (/^\/(?:_astro|qr-scanner-svg-logos)(?:\/|$)/.test(href)
     || /^\/(?:manifest\.webmanifest|sw\.js|robots\.txt|sitemap\.xml|favicon\.ico)$/.test(href)
     || /\.[a-z0-9]{2,8}(?:[?#].*)?$/i.test(href)) return href;

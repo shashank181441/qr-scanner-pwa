@@ -186,7 +186,7 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
 }
 .mobile-bottom-nav { display:none; }
 @media(max-width:600px) {
-  .app-shell { padding-bottom:calc(92px + env(safe-area-inset-bottom)); }
+  .app-shell { padding-bottom:calc(106px + env(safe-area-inset-bottom)); }
   .top-actions>.language-switcher { display:none; }
   .mobile-bottom-nav {
     position:fixed;
@@ -194,11 +194,11 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
     left:50%;
     bottom:calc(12px + env(safe-area-inset-bottom));
     display:grid;
-    width:min(270px,calc(100vw - 40px));
-    height:54px;
+    width:min(380px,calc(100vw - 24px));
+    height:70px;
     grid-template-columns:repeat(5,minmax(0,1fr));
     align-items:center;
-    padding:0 9px;
+    padding:0 8px;
     transform:translateX(-50%);
     border:1px solid var(--line);
     border-radius:999px;
@@ -208,12 +208,17 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
   .mobile-nav-item {
     position:relative;
     display:flex;
-    width:42px;
-    height:42px;
+    width:100%;
+    height:60px;
+    flex-direction:column;
     align-items:center;
     justify-content:center;
+    gap:4px;
     color:var(--muted);
-    border-radius:50%;
+    border-radius:16px;
+    font-size:9px;
+    font-weight:700;
+    line-height:1.1;
     -webkit-tap-highlight-color:transparent;
   }
   .mobile-nav-item:focus-visible,.mobile-nav-scan:focus-visible {
@@ -222,21 +227,37 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
   }
   .mobile-nav-icon { font-size:18px; line-height:1; }
   .mobile-nav-label {
-    position:absolute;
-    width:1px;
-    height:1px;
-    overflow:hidden;
-    clip:rect(0,0,0,0);
+    display:block;
+    width:auto;
+    height:auto;
+    overflow:visible;
     white-space:nowrap;
+    font-size:9px;
+    line-height:1.1;
   }
-  .mobile-bottom-nav .mobile-nav-language { position:relative; justify-self:center; }
+  .mobile-bottom-nav .mobile-nav-language {
+    position:relative;
+    justify-self:stretch;
+    height:60px;
+  }
   .mobile-bottom-nav .mobile-nav-language>.mobile-nav-icon { font-size:13px; }
   .mobile-bottom-nav .language-switcher {
-    position:absolute;
-    inset:0;
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    position:static;
+    display:contents;
+  }
+  .mobile-bottom-nav .language-switcher>span {
+    position:static;
+    width:auto;
+    height:auto;
+    padding:0;
+    margin:0;
+    overflow:visible;
+    clip:auto;
+    color:var(--muted);
+    font-size:9px;
+    line-height:1.1;
+    white-space:nowrap;
+    border:0;
   }
   .mobile-bottom-nav .language-switcher select {
     position:absolute;
@@ -248,18 +269,21 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
     border:0;
     opacity:0;
     cursor:pointer;
+    z-index:2;
   }
   .mobile-nav-scan {
     position:relative;
     z-index:1;
     display:flex;
-    width:48px;
-    height:48px;
+    width:58px;
+    height:58px;
+    flex-direction:column;
     align-items:center;
     justify-content:center;
     justify-self:center;
-    margin-top:-23px;
-    padding:0;
+    gap:1px;
+    margin-top:-24px;
+    padding:3px;
     border:4px solid var(--surface);
     border-radius:50%;
     background:var(--green);
@@ -267,7 +291,16 @@ h1 { font-size:clamp(39px,5.2vw,62px); letter-spacing:-3px; line-height:1.06; ma
     box-shadow:0 5px 13px rgba(22,155,114,.32);
     -webkit-tap-highlight-color:transparent;
   }
-  .mobile-nav-scan .mobile-nav-icon { font-size:20px; }
+  .mobile-nav-logo {
+    display:block;
+    width:27px;
+    height:27px;
+    padding:2px;
+    border-radius:50%;
+    background:#fff;
+    object-fit:contain;
+  }
+  .mobile-nav-scan .mobile-nav-label { font-size:8px; }
   .mobile-nav-item:focus,.mobile-nav-item:active { color:var(--green); }
   .mobile-nav-item:focus::after,.mobile-nav-item:active::after,
   body:has(#history-panel:target) .mobile-bottom-nav a[href="#history-panel"]::after,

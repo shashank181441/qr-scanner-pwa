@@ -239,12 +239,15 @@ const sitemapUrls = [];
 for (const routePath of routes) {
   for (const locale of locales) {
     const pageUrl = `${site}${localizedPath(routePath, locale.code)}`;
-    const alternates = locales.map((alternate) =>
-      `<xhtml:link rel="alternate" hreflang="${alternate.hreflang}" href="${site}${localizedPath(routePath, alternate.code)}"/>`
-    ).join('');
-    sitemapUrls.push(`<url><loc>${pageUrl}</loc>${alternates}<xhtml:link rel="alternate" hreflang="x-default" href="${site}${routePath}"/></url>`);
+    const alternates = [
+      ...locales.map((alternate) =>
+        `    <xhtml:link rel="alternate" hreflang="${alternate.hreflang}" href="${site}${localizedPath(routePath, alternate.code)}"/>`
+      ),
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${site}${routePath}"/>`
+    ].join('\n');
+    sitemapUrls.push(`  <url>\n    <loc>${pageUrl}</loc>\n${alternates}\n  </url>`);
   }
 }
-await writeFile(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${sitemapUrls.join('')}</urlset>\n`);
+await writeFile(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${sitemapUrls.join('\n')}\n</urlset>\n`);
 
 console.log(`Generated localized pages for ${routes.length} routes in ${locales.length - 1} languages.`);
